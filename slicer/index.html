@@ -340,6 +340,7 @@ async function home(tab) {
     homeTop(tab);
     if (pc != null) h(`<div class="label ${pc ? "ok" : "bad"}">${pc ? "🖥️ המחשב מחובר" : "🖥️ המחשב לא מחובר — מודלים וחיתוך יחכו לו"}</div>`);
     pill("➕ פרויקט חדש", "gold", () => go(newProject));
+    if (admin) pill("🧪 לבדוק את הסוכן המקומי", "cyan", () => go(localTest));
     const list = tab === "pending" ? rows.filter(p => p.status === "pending_review") : rows;
     if (!list.length) label(tab === "pending" ? "אין פרויקטים שמחכים לאישור ✓" : "עוד אין פרויקטים. לחצי על 'פרויקט חדש' 🙂");
     for (const p of list) {
@@ -396,6 +397,46 @@ function homeTop(tab) {
   bar("הסלייסר החכם", { logout: true });
   if (me.role !== "admin") return;
   choices([["pending", "📬 לאישור"], ["all", "כל הפרויקטים"], ["spools", "🧵 פילמנטים"]], tab, t => { store.set("tab", t); go(home, t); }, "tabs");
+}
+
+// ---------- admin: chat with our own trained model on the server (no Gemini, nothing saved to projects) ----------
+async function localTest() {
+  return () => {
+    bar("🧪 בדיקת הסוכן המקומי", { back: true });
+    label("כאן עונה רק הסוכן המקומי מהשרת, בלי Gemini. שום דבר לא נשמר בפרויקטים.");
+    const desc = h(`<textarea placeholder="מה רוצים להדפיס? (למשל: מתלה מפתחות לקיר)"></textarea>`);
+    const box = h(`<div class="chat"></div>`), chat = [];
+    const turn = async (message, fill = false) => {
+      if (box.classList.contains("sending")) return;
+      box.classList.add("sending");
+      box.querySelectorAll(".choices, .pill").forEach(x => x.remove());
+      if (message) { chat.push({ role: "user", text: message }); bubble(box, "me", message); }
+      const t = h(`<div class="bubble bot typing">חושב <i></i><i></i><i></i></div>`, box);
+      try {
+        const id = await rpc("slicer_local_test", { p_desc: desc.value.trim(), p_chat: chat, p_fill: fill });
+        let j, t0 = Date.now();
+        while (Date.now() - t0 < 180_000 && !["done", "error"].includes(j?.status)) {
+          await new Promise(r => setTimeout(r, 2000));
+          [j] = await db.get(`slicer_jobs?id=eq.${id}&select=status,output,error`);
+        }
+        t.remove();
+        if (j?.status !== "done") { bubble(box, "bot", "⚠️ " + (j?.error || "הסוכן המקומי לא ענה בזמן — אולי השרת עמוס באימון. אפשר לנסות שוב.")); return; }
+        const a = JSON.parse(j.output.text);
+        chat.push({ role: "bot", text: a.reply });
+        bubble(box, "bot", `${a.reply}\n⏱️ ${j.output.secs} שנ׳`);
+        if (a.done) { card("✅ הסוכן סגר את השיחה — מה הוא רשם", "cyan", (a.answers || []).map(x => `${x.q}: ${x.a}`).join("\n") || "—", box); return; }
+        if (a.chips?.length) box.appendChild(choices(a.chips.map(c => [c, c]), "", v => turn(v)));
+        pill("✨ תשלים לבד ותמשיך", "cyan", () => turn("תשלים את השאר לבד ותמשיך", true), box);
+      } catch (e) { t.remove(); toast(e.message || "שגיאה"); }
+      finally { box.classList.remove("sending"); }
+    };
+    pill("▶️ להתחיל שיחה", "gold", () => desc.value.trim() ? (chat.length = 0, box.innerHTML = "", turn("")) : toast("כתוב קודם מה רוצים להדפיס"));
+    const row = h(`<div class="chat-input"><input placeholder="תשובה לסוכן…" enterkeyhint="send"><button class="icon-btn" aria-label="שליחה" style="transform:scaleX(-1)">➤</button></div>`);
+    const [text, send] = row.children;
+    const fromText = () => { const m = text.value.trim(); if (m && chat.length) { text.value = ""; turn(m); } };
+    send.onclick = fromText;
+    text.onkeydown = e => { if (e.key === "Enter") fromText(); };
+  };
 }
 
 // ---------- new project: a 3D file, or an idea with an optional photo ----------
