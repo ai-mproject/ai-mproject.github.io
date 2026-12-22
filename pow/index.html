@@ -84,7 +84,7 @@
 const SUPABASE_URL = "https://enhqzgjqqyubgfysnjib.supabase.co";
 const SUPABASE_KEY = "sb_publishable_w3aqbIxj_ECmMOUhANPebw_thGqD9o1";
 const VAPID_PUBLIC = "BGqmEpQHwvDEXD9X5wpcbmuLUFe_0lGojHmijB4ky-ajBYdW87J7qhz-h0cEdiuuFpdQB2sveAbRcvrmLJKZowo";
-const VERSION = "1.14";
+const VERSION = "1.15";
 const MIN_PASSWORD = 8;
 const app = document.getElementById("app");
 let pollTimer = null;
@@ -287,6 +287,7 @@ async function route(quiet = false) {
   footer();
 }
 
+let recoverAt = 0; // when the last "forgot password" email was sent
 function showLogin() {
   if (store.get("partner_token")) setTimeout(() => toast("💑 הוזמנת כבן/בת זוג: הירשם/י או התחבר/י כדי להצטרף"), 300);
   h(`<div class="brand"><img src="icon-180.png" alt=""><h2>Pay or Wait</h2><div class="muted">קודי כניסה לחשבונות המשפחתיים</div></div>`);
@@ -312,6 +313,10 @@ function showLogin() {
   link("שכחתי סיסמה", () => act(async () => {
     const e = email.value.trim();
     if (!e) return toast("כתוב קודם את האימייל");
+    // one email a minute: a second email cancels the link in the first, and the server allows only a few an hour
+    const wait = Math.ceil((recoverAt + 60000 - Date.now()) / 1000);
+    if (wait > 0) return toast(`כבר נשלח מייל, פתח את הקישור האחרון שבו (אפשר לשלוח שוב בעוד ${wait} שניות)`);
+    recoverAt = Date.now();
     const redirect = encodeURIComponent(location.origin + location.pathname);
     await http("POST", `/auth/v1/recover?redirect_to=${redirect}`, { email: e });
     toast("נשלח מייל לאיפוס סיסמה. פתח את הקישור שבו");

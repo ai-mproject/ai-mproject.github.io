@@ -119,7 +119,7 @@ import * as G from "./geo.js";
 const SUPABASE_URL = "https://enhqzgjqqyubgfysnjib.supabase.co";
 const SUPABASE_KEY = "sb_publishable_w3aqbIxj_ECmMOUhANPebw_thGqD9o1";
 const VAPID_PUBLIC = "BGqmEpQHwvDEXD9X5wpcbmuLUFe_0lGojHmijB4ky-ajBYdW87J7qhz-h0cEdiuuFpdQB2sveAbRcvrmLJKZowo";   // same key pair as the family apps
-const VERSION = "2.1";
+const VERSION = "2.1.1";
 const MIN_PASSWORD = 8;
 const PRINTER = { mk4s: "Prusa MK4S", u1: "Snapmaker U1" };
 const STATUS = { draft: ["טיוטה", "line"], pending_review: ["ממתין לאישור", "gold"], returned: ["הוחזר לתיקון", "red"], approved: ["אושר", "cyan"], printed: ["הודפס", "green"] };
@@ -296,6 +296,7 @@ async function route() {
   });
 }
 
+let recoverAt = 0; // when the last "forgot password" email was sent
 function showLogin() {
   h(`<div class="brand"><img src="icon-180.png" alt=""><h2>הסלייסר החכם</h2><div class="muted">מרעיון לקובץ הדפסה — בלי להתעסק בהגדרות</div></div>`);
   installButton();
@@ -309,6 +310,10 @@ function showLogin() {
   link("שכחתי סיסמה", () => act(async () => {
     const e = email.value.trim();
     if (!e) return toast("כתבי קודם את האימייל");
+    // one email a minute: a second email cancels the link in the first, and the server allows only a few an hour
+    const wait = Math.ceil((recoverAt + 60000 - Date.now()) / 1000);
+    if (wait > 0) return toast(`כבר נשלח מייל, פתחי את הקישור האחרון שבו (אפשר לשלוח שוב בעוד ${wait} שניות)`);
+    recoverAt = Date.now();
     const redirect = encodeURIComponent(location.origin + location.pathname);
     await http("POST", `/auth/v1/recover?redirect_to=${redirect}`, { email: e });
     toast("נשלח מייל לאיפוס סיסמה. פתחי את הקישור שבו");
