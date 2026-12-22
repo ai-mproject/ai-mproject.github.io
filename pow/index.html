@@ -84,7 +84,7 @@
 const SUPABASE_URL = "https://enhqzgjqqyubgfysnjib.supabase.co";
 const SUPABASE_KEY = "sb_publishable_w3aqbIxj_ECmMOUhANPebw_thGqD9o1";
 const VAPID_PUBLIC = "BGqmEpQHwvDEXD9X5wpcbmuLUFe_0lGojHmijB4ky-ajBYdW87J7qhz-h0cEdiuuFpdQB2sveAbRcvrmLJKZowo";
-const VERSION = "1.13";
+const VERSION = "1.14";
 const MIN_PASSWORD = 8;
 const app = document.getElementById("app");
 let pollTimer = null;
@@ -406,7 +406,8 @@ function showMember(s) {
       card(`⏳ ממתין לקוד ${svc} — השירות נעול עליך`, "cyan",
         `עכשיו בקש את הקוד מתוך ${svc}. כשה-SMS יגיע למנהל, הקוד יופיע כאן.\nהנעילה עד ${hhmm(req.created_at, 10)}, או עד שהקוד מגיע.`);
       pill("בטל המתנה", "muted", () => act(async () => { await fnCall({ action: "cancel", service_id: req.service_id }); route(true); }));
-      pollTimer = setTimeout(() => route(true), 3000); // in case the push is late
+      // in case the push is late — only while the app is on screen (coming back to it refreshes anyway)
+      pollTimer = setTimeout(() => { if (document.visibilityState === "visible") route(true); }, 3000);
     } else {
       const code = codeOf(req.body);
       section(`הקוד של ${svc}`);
