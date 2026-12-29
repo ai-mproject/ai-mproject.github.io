@@ -1,17 +1,27 @@
-// ממלכת הדרקונים — מנוע החוקים (גרסה 4). טהור: רץ בדפדפן, בסימולציה ובשרת.
+// ממלכת הדרקונים — מנוע החוקים (גרסה 5). טהור: רץ בדפדפן, בסימולציה ובשרת.
 export const R = ['wood', 'stone', 'iron', 'food'];
 export const B = ['warehouse', 'mine', 'market', 'academy', 'treasury', 'citadel'];
 export const FAMILY_B = ['warehouse', 'mine', 'market', 'academy'];
 export const C = {
-  target: { full: 15, family: 12 }, actions: 2, maxRounds: 40, goldCap: 10,
+  // אורך המשחק: יעד הנקודות, וכמה אפשר לקבל לכל היותר ממסלול אחד
+  len: { short: { full: [20, 8], family: [16, 7] }, normal: { full: [30, 11], family: [24, 10] }, long: { full: [40, 15], family: [32, 13] } }, actions: 2, maxRounds: 80, goldCap: 10,
   wh: [0, 4, 6, 8], yard: 3, hand: 2, market: 5, row: 3,
-  build: [3, 3, 3], citadelExtra: 1, citadelVp: [0, 1, 3, 5], l3vp: 2, l3set: 2, flagVp: 2, trackCap: 8,
-  price: [0, 1, 2, 3], mGold: [0, 2, 3, 0], mVp: [0, 0, 1, 4], mCost: [0, 3, 5, 8],
+  build: [3, 3, 3], citadelExtra: 1, citadelVp: [0, 1, 3, 5], l3vp: 2, l3set: 2, flagVp: 2, wallVp: 3, wallNeed: { full: 3, family: 2 }, knightVp: 2, knightNeed: 2, trackCap: 8 /* לחדרים ישנים בלי p.cap */,
+  price: [0, 1, 2, 3], mGold: [0, 2, 3, 0], mVp: [0, 0, 2, 5], mCost: [0, 3, 5, 7],
   soldier: 2, pool: 10, infirmary: 3, flagCap: 2, dragonFlagCap: 1, loot: 2, lootGold: 1,
   feed: [{ food: 3 }, { food: 4 }, { food: 6, iron: 1 }], dragonVp: [0, 1, 3, 6], dragonOut: 3, burn: [0, 0, 2, 3],
   bag1: { wood: 20, stone: 15, food: 14, iron: 6 },
   bag2: { wood: 8, stone: 14, iron: 16, food: 10, wild: 2, harvest: 2, fair: 2 },
 };
+// דמויות אורחות: מגיעות לראשון שעומד בתנאי בסוף תורו. ok מחזיר כמה מהתנאי הושלם (0 עד 1).
+const lv = (p, l) => { let n = 0; for (const b of B) if (p.b[b] >= l) n++; return n; }, part = (...a) => a.reduce((s, [x, n]) => s + Math.min(1, x / n), 0) / a.length;
+export const GUESTS = {
+  architect: { vp: 3, ok: p => part([lv(p, 2), 3]) }, captain: { vp: 3, army: true, ok: p => part([p.guards + p.out, 5]) }, tamer: { vp: 3, ok: p => part([p.dragon, 2], [p.b.warehouse, 2]) },
+  merchant: { vp: 3, ok: p => part([p.b.market, 2], [p.gold, 5]) }, sage: { vp: 3, ok: p => part([p.b.academy, 2], [p.done, 3]) }, prince: { vp: 3, army: true, ok: p => part([p.flags.reduce((a, b) => a + b, 0), 2]) },
+  miner: { vp: 3, ok: p => part([p.b.mine, 3]) }, traveler: { vp: 3, ok: p => part([lv(p, 1), 4]) }, alchemist: { vp: 3, ok: p => part([p.disc.wood, 1], [p.disc.stone, 1], [p.disc.iron, 1], [p.disc.food, 1]) },
+  queen: { vp: 4, ok: p => part([lv(p, 3), 2], [p.dragon, 2]) }, ranger: { vp: 3, army: true, ok: p => part([p.guards + p.out, 3], [p.dragon, 1], [p.done, 2]) }, banker: { vp: 3, full: true, ok: p => part([p.b.treasury, 2], [p.gold, 4]) },
+};
+export const guestDone = (p, g) => GUESTS[g].ok(p) >= .999;
 export const upkeep = n => n === 0 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 5;
 const LV = ['wood', 'stone', 'iron'];
 const zero = () => ({ wood: 0, stone: 0, iron: 0, food: 0 });
@@ -32,19 +42,20 @@ function mission(st, tier, id) {
   if (tier === 3) m.req = (st.mode === 'family' ? ['dragon', 'building'] : ['army', 'dragon', 'building'])[id % (st.mode === 'family' ? 2 : 3)];
   return m;
 }
-export function newGame({ players, mode = 'full', seed = 1, target }) {
-  const st = { v: 4, mode, target: target || C.target[mode], rng: seed | 0, round: 1, turn: 0, acts: C.actions, traded: false, over: false, winner: null,
-    shield: null, offer: null, bag: [], market: [], decks: { 1: [], 2: [], 3: [] }, rows: { 1: [], 2: [], 3: [] }, seq: 0, evs: [], players: [] };
+export function newGame({ players, mode = 'full', seed = 1, len = 'normal' }) {
+  const [target, cap] = C.len[len][mode], st = { v: 5, mode, len, target, rng: seed | 0, round: 1, turn: 0, acts: C.actions, traded: false, over: false, winner: null,
+    shield: null, offer: null, guests: [], diamonds: {}, wall: null, knight: null, bag: [], market: [], decks: { 1: [], 2: [], 3: [] }, rows: { 1: [], 2: [], 3: [] }, seq: 0, evs: [], players: [] };
   st.bag = spread(C.bag1);
   let id = 0;
-  for (const t of [1, 2, 3]) { for (let i = 0; i < [0, 18, 15, 12][t]; i++) st.decks[t].push(mission(st, t, ++id)); shuffle(st, st.decks[t]); }
+  for (const t of [1, 2, 3]) { for (let i = 0; i < [0, 30, 30, 30][t]; i++) st.decks[t].push(mission(st, t, ++id)); shuffle(st, st.decks[t]); }
   for (const q of players) {
     const p = { name: q.name, ai: q.ai || null, bias: q.bias || null, res: zero(), gold: 3, b: Object.fromEntries(B.map(b => [b, b === 'warehouse' ? 1 : 0])),
-      disc: zero(), hand: [st.decks[1].pop()], done: 0, vpM: 0, dragon: 0, dOut: false, dReady: false, pool: C.pool, guards: 0, out: 0, ready: 0, hurt: 0,
+      disc: zero(), cap, guests: [], dia: [], wall: false, knight: false, hand: [st.decks[1].pop()], done: 0, vpM: 0, dragon: 0, dOut: false, dReady: false, pool: C.pool, guards: 0, out: 0, ready: 0, hurt: 0,
       flags: players.map(() => 0), dFlags: players.map(() => 0), keep: ['iron', 'stone', 'food', 'wood'] };
     for (let i = 0; i < 5; i++) p.res[st.bag.splice(rnd(st, st.bag.length), 1)[0]]++;
     st.players.push(p);
   }
+  const pool = Object.keys(GUESTS).filter(g => mode === 'full' || !(GUESTS[g].army || GUESTS[g].full)); while (st.guests.length < players.length + 1) st.guests.push(pool.splice(rnd(st, pool.length), 1)[0]);
   for (const t of [1, 2, 3]) while (st.rows[t].length < C.row) st.rows[t].push(st.decks[t].pop());
   fill(st); startTurn(st); return st;
 }
@@ -80,8 +91,9 @@ export function points(p) {
   let l3 = 0; for (const b of B) if (b !== 'citadel' && p.b[b] >= 3) l3++;
   const buildings = l3 * C.l3vp + (l3 >= 3 ? C.l3set : 0) + C.citadelVp[p.b.citadel];
   const o = { missions: p.vpM, buildings, dragon: C.dragonVp[p.dragon], flags: sum(p.flags) * C.flagVp };
-  for (const k in o) o[k] = Math.min(C.trackCap, o[k]);
-  o.total = o.missions + o.buildings + o.dragon + o.flags; return o;
+  o.special = (p.guests || []).reduce((a, g) => a + GUESTS[g].vp, 0) + (p.wall ? C.wallVp : 0) + (p.knight ? C.knightVp : 0);
+  for (const k in o) o[k] = Math.min(p.cap || C.trackCap, o[k]);
+  o.total = o.missions + o.buildings + o.dragon + o.flags + o.special; return o;
 }
 export function split(p) {
   const wh = zero(), yard = zero(); let a = C.wh[p.b.warehouse], y = C.yard;
@@ -130,7 +142,8 @@ function startTurn(st) {
   ev(st, 'turn', { p: st.turn, round: st.round, got });
 }
 function endTurn(st) {
-  const i = st.turn, p = st.players[i], c = upkeep(p.out);
+  const i = st.turn, p = st.players[i], c = upkeep(p.out), g = st.guests?.find(x => guestDone(p, x));
+  if (g) { st.guests.splice(st.guests.indexOf(g), 1); p.guests.push(g); ev(st, 'guest', { p: i, g, vp: GUESTS[g].vp }); }
   if (c) { if (p.res.food >= c) { p.res.food -= c; ev(st, 'upkeep', { p: i, n: c }); } else { ev(st, 'starve', { p: i, n: p.out }); p.guards += p.out; p.out = p.ready = 0; } }
   const back = []; for (let over = sum(p.res) - cap(p); over > 0; over--) { const r = [...p.keep].reverse().find(x => p.res[x] > 0); p.res[r]--; st.bag.push(r); back.push(r); }
   if (back.length) ev(st, 'spill', { p: i, res: back });
@@ -148,6 +161,8 @@ function finish(st) {
 }
 const hospital = (p, n) => { const a = Math.min(C.infirmary - p.hurt, n); p.hurt += a; p.pool += n - a; };
 
+// אביר הממלכה: הכי הרבה דגלים. אפשר לקחת אותו ממי שמחזיק
+function knight(st, i) { const p = st.players[i], n = sum(p.flags); if (!st.diamonds || st.knight === i || n < C.knightNeed || (st.knight != null && n <= sum(st.players[st.knight].flags))) return; const from = st.knight; if (from != null) st.players[from].knight = false; st.knight = i; p.knight = true; ev(st, 'knight', { p: i, from }); }
 const ACT = {
   take(st, p, i, m, dry) {
     const x = m.i; if (!Array.isArray(x) || x.length > 2 || new Set(x).size !== x.length || x.some(k => !Number.isInteger(k) || k < 0 || !st.market[k])) return 'בחירה לא חוקית';
@@ -160,6 +175,7 @@ const ACT = {
   build(st, p, i, m) {
     if (!buildings(st).includes(m.id)) return 'אין מבנה כזה'; const c = buildCost(p, m.id); if (!c) return 'המבנה ברמה הגבוהה ביותר'; if (!canPay(p, c)) return 'חסרים משאבים';
     pay(st, p, c); p.b[m.id]++; ev(st, 'build', { p: i, id: m.id, l: p.b[m.id], cost: c });
+    if (p.b[m.id] === 3 && st.diamonds && st.diamonds[m.id] == null) { st.diamonds[m.id] = i; p.dia.push(m.id); ev(st, 'diamond', { p: i, id: m.id, n: p.dia.length }); if (st.wall == null && p.dia.length >= C.wallNeed[st.mode]) { st.wall = i; p.wall = true; ev(st, 'wall', { p: i }); } }
   },
   buy(st, p, i, m, dry) {
     const row = [1, 2, 3].includes(m.tier) && st.rows[m.tier], x = row && Number.isInteger(m.i) && row[m.i]; if (!x) return 'אין משימה כזאת'; if (p.gold < C.price[m.tier]) return 'חסר זהב'; if (p.hand.length >= handLimit(p)) return 'אין מקום לעוד משימה';
@@ -183,7 +199,7 @@ const ACT = {
       for (const r of p.keep) while (y[r] > 0 && loot.length < C.loot) { y[r]--; t.res[r]--; p.res[r]++; loot.push(r); }
       if (p.flags[m.to] < C.flagCap) { p.flags[m.to]++; flag = true; } gold = Math.min(C.lootGold, C.goldCap - p.gold); p.gold += gold; st.shield = m.to;
     }
-    p.out -= A; p.ready = 0; hospital(p, hurt); p.guards += A - hurt; ev(st, 'attack', { p: i, to: m.to, A, D, ok, hurt, lost, loot, flag, gold });
+    p.out -= A; p.ready = 0; hospital(p, hurt); p.guards += A - hurt; ev(st, 'attack', { p: i, to: m.to, A, D, ok, hurt, lost, loot, flag, gold }); knight(st, i);
   },
   dout(st, p, i) { if (p.dragon < 2) return 'הדרקון עוד צעיר'; if (p.dOut) return 'הדרקון כבר בחוץ'; if (p.res.food < C.dragonOut) return 'חסר מזון'; p.res.food -= C.dragonOut; p.dOut = true; ev(st, 'dout', { p: i }); },
   dattack(st, p, i, m) {
@@ -193,7 +209,7 @@ const ACT = {
       const w = split(t).wh; for (const r of [...t.keep].reverse()) while (w[r] > 0 && burn.length < C.burn[A]) { w[r]--; t.res[r]--; st.bag.push(r); burn.push(r); }
       if (p.flags[m.to] < C.flagCap && p.dFlags[m.to] < C.dragonFlagCap) { p.flags[m.to]++; p.dFlags[m.to]++; flag = true; } st.shield = m.to;
     }
-    p.dOut = p.dReady = false; ev(st, 'dattack', { p: i, to: m.to, A, D, ok, burn, flag });
+    p.dOut = p.dReady = false; ev(st, 'dattack', { p: i, to: m.to, A, D, ok, burn, flag }); knight(st, i);
   },
 };
 const ARMY = ['recruit', 'out', 'back', 'attack', 'dout', 'dattack'];

@@ -1,31 +1,35 @@
 // שחקני מחשב. מעריכים כל מהלך לפי שווי המצב אחריו; רמה קלה טועה יותר, רמה קשה מתכננת שתי פעולות קדימה.
-import { R, B, C, apply, points, split, cap, defense, dragonDefense, handLimit, buildCost, missionCost, reqOk, feedCost, canFeed, buildings, marketRate, upkeep, canPay } from './engine.js';
+import { R, B, C, apply, points, split, cap, defense, dragonDefense, handLimit, buildCost, missionCost, reqOk, feedCost, canFeed, buildings, marketRate, upkeep, canPay, GUESTS } from './engine.js';
 const sum = o => { let s = 0; for (const k in o) s += o[k]; return s; };
 function fork(st) { // עותק קל: רק מה שמהלך משנה
   return { ...st, market: st.market.slice(), rows: { 1: st.rows[1].slice(), 2: st.rows[2].slice(), 3: st.rows[3].slice() }, bag: [], decks: { 1: [], 2: [], 3: [] }, evs: [],
-    players: st.players.map(p => ({ ...p, res: { ...p.res }, b: { ...p.b }, disc: { ...p.disc }, hand: p.hand.slice(), flags: p.flags.slice(), dFlags: p.dFlags.slice() })) };
+    players: st.players.map(p => ({ ...p, res: { ...p.res }, b: { ...p.b }, disc: { ...p.disc }, hand: p.hand.slice(), flags: p.flags.slice(), dFlags: p.dFlags.slice(), guests: p.guests.slice(), dia: p.dia.slice() })), guests: st.guests.slice(), diamonds: { ...st.diamonds } };
 }
 const W = { missions: { missions: 1.35 }, buildings: { buildings: 1.5 }, army: { flags: 1.5 }, dragon: { dragon: 1.5 } };
+export const K = { m0: .05, m1: .6, d: .25 };
 function progress(p, c) { let n = 0, h = 0; for (const r in c) { n += c[r]; h += Math.min(p.res[r], c[r]); } return n ? h / n : 1; }
 export function value(st, i) {
   const p = st.players[i], w = W[p.bias] || {}, wm = w.missions || 1, wb = w.buildings || 1, wa = w.flags || 1, wd = w.dragon || 1, pt = points(p);
   const lead = Math.max(...st.players.map(q => points(q).total)), left = Math.max(1.5, Math.min(14 - st.round * .5, (st.target - lead) * .9)), late = 1 / left;
   let v = 10 * (pt.missions * (1 + (wm - 1) * .4) + pt.buildings * (1 + (wb - 1) * .4) + pt.flags * (1 + (wa - 1) * .4) + pt.dragon * (1 + (wd - 1) * .4));
-  if (pt.total >= st.target) v += 200;
+  v += 10 * pt.special; if (pt.total >= st.target) v += 200;
+  st.guests.map(g => { const a = GUESTS[g].ok(p), mine = a >= .999 ? 1 : a * a * .5; let r = 0; st.players.forEach((q, k) => { if (k !== i) r = Math.max(r, GUESTS[g].ok(q)); }); return GUESTS[g].vp * 10 * mine * (a >= .999 ? .95 : r >= .999 ? .5 : .85); }).sort((a, b) => b - a).forEach((x, k) => v += x * [1, .6, .3, .1, .1][k]);
+  if (st.wall == null) v += [0, 6, 14, 14][Math.min(3, p.dia.length)];
   const over = Math.max(0, sum(p.res) - cap(p)); v += Math.min(sum(p.res), cap(p)) * .9 - over * .3; for (const r of R) v += Math.min(p.res[r], 3) * (r === 'iron' ? .45 : .2);
   v += Math.min(p.gold, 6) * 1.3 + Math.max(0, p.gold - 6) * .3;
   v += [0, 1, 2, 2.4][p.b.mine] * left * .75 + (p.dragon >= 2 ? left * .8 : 0) + p.b.treasury * left * .35 * wm + [0, .5, 1.6, 2][p.b.academy] * left * .3 + [0, .3, .8, 1.5][p.b.market] * left * .2 + p.b.warehouse * left * .25;
-  for (const r of R) v += p.disc[r] * left * .45;
+  for (const r of R) v += Math.min(p.disc[r], 3) * left * K.d;
   // משימות ביד
-  p.hand.map(m => { const pr = progress(p, missionCost(p, m)), ok = reqOk(p, m) ? 1 : .45; return ((C.mVp[m.tier] * 10 + (C.mGold[m.tier] + p.b.treasury) * 1.3 + left * .45) * ok * (.22 + .5 * pr * pr)) * wm; }).sort((a, b) => b - a).forEach((x, k) => v += x * [1, .55, .3, .2][k]);
+  p.hand.map(m => { const pr = progress(p, missionCost(p, m)), ok = reqOk(p, m) ? 1 : .45; return ((C.mVp[m.tier] * 10 + (C.mGold[m.tier] + p.b.treasury) * 1.3 + left * K.d) * ok * (K.m0 + K.m1 * pr * pr)) * wm; }).sort((a, b) => b - a).forEach((x, k) => v += x * [1, .55, .3, .2][k]);
   // המבנה הבא
-  let bb = 0; for (const b of buildings(st)) { const c = buildCost(p, b); if (!c) continue; const l = p.b[b], g = b === 'citadel' ? (C.citadelVp[l + 1] - C.citadelVp[l]) * 10 : l === 2 ? C.l3vp * 10 + 4 : 3 + l * 2; bb = Math.max(bb, g * .5 * progress(p, c) ** 2); } v += bb * wb;
+  let bb = 0; for (const b of buildings(st)) { const c = buildCost(p, b); if (!c) continue; const l = p.b[b], g = b === 'citadel' ? (C.citadelVp[l + 1] - C.citadelVp[l]) * 10 : l === 2 ? C.l3vp * 10 + 4 + (st.diamonds[b] == null && st.wall == null ? 5 + p.dia.length * 4 : 0) : 3 + l * 2; bb = Math.max(bb, g * .5 * progress(p, c) ** 2); } v += bb * wb;
   // דרקון
   const f = feedCost(p); if (f) v += [4, 9, 22][p.dragon] * wd * .45 * progress(p, f) ** 2 * (p.dragon === 1 && !B.some(b => p.b[b] >= 2) ? .5 : 1); v += [0, 4, 9, 9][p.dragon] * wd;
   if (st.mode === 'full') {
     const open = st.players.map((q, k) => k !== i && p.flags[k] < C.flagCap ? k : -1).filter(k => k >= 0);
     // סיכוי לדגל בתור הבא
     const force = (n, fly) => { let b = 0; for (const k of open) { const q = st.players[k], D = fly ? dragonDefense(q) : defense(q); if (fly && p.dFlags[k] >= C.dragonFlagCap) continue; const s = (n > D ? (n > D + 1 ? .8 : .62) : 0) * (st.shield === k ? .35 : 1); b = Math.max(b, s * (10 * C.flagVp + 1 + Math.min(2, sum(split(q).yard)))); } return b; };
+    if (!p.knight && st.players.some(q => q.flags.length)) { const mine = sum(p.flags), top = st.knight == null ? C.knightNeed - 1 : sum(st.players[st.knight].flags); v += Math.max(0, 5 - (top + 1 - mine) * 2) * wa; }
     v += force(p.out, false) * .8 * wa + force(p.guards, false) * .42 * wa + (p.dOut ? force(p.dragon, true) * .8 * wd : p.dragon >= 2 ? force(p.dragon, true) * .35 * wd : 0);
     v += (p.guards + p.out + p.hurt * .4) * 1.1 * wa - upkeep(p.out) * 1.3 - Math.max(0, p.guards + p.out - 6) * 1.5;
     let th = 0; st.players.forEach((q, k) => { if (k === i || st.shield === i || q.flags[i] >= C.flagCap) return; if (q.out > defense(p)) th = Math.max(th, 6); else if (q.guards > defense(p)) th = Math.max(th, 1.8); if (q.dOut && q.dragon > dragonDefense(p)) th = Math.max(th, 5); }); v -= th;
@@ -52,12 +56,12 @@ const trades = (st, i) => { const p = st.players[i], o = []; if (st.traded) retu
   if (p.gold >= 1) o.push({ t: 'food' }); return o; };
 const NOISE = { easy: 9, mid: 2.5, hard: 0 };
 // המהלך הבא של שחקן מחשב. rand מגיע מבחוץ כדי שהסימולציה תהיה חוזרת.
-export function choose(st, i, level = 'mid', rand = Math.random) {
+export function choose(st, i, level = 'mid', rand = Math.random, allow = null) {
   const p = st.players[i], nz = () => (rand() - .5) * 2 * NOISE[level], tryM = (s, m) => { const f = fork(s); return apply(f, i, m, true) ? null : f; };
   if (p.hurt && p.res.food >= 3) return { t: 'heal' };
   const base = value(st, i);
   if (st.acts < 1) { let best = null, bv = base + .8; if (level !== 'easy') for (const m of trades(st, i)) { const f = tryM(st, m); if (f) { const v = value(f, i); if (v > bv) { bv = v; best = m; } } } return best || { t: 'end' }; }
-  const evalAll = (s, tr) => { const o = []; for (const m of [...moves(s, i), ...(tr ? trades(s, i) : [])]) { const f = tryM(s, m); if (f) o.push({ m, f, v: value(f, i) + nz() }); } return o.sort((a, b) => b.v - a.v); };
+  const evalAll = (s, tr) => { const o = []; for (const m of [...moves(s, i), ...(tr ? trades(s, i) : [])]) { if (allow && !allow(m)) continue; const f = tryM(s, m); if (f) o.push({ m, f, v: value(f, i) + nz() }); } return o.sort((a, b) => b.v - a.v); };
   const opt = evalAll(st, level !== 'easy'); if (!opt.length) return { t: 'end' };
   if (level === 'hard' || st.acts > 0) for (const x of opt.slice(0, level === 'hard' ? 10 : level === 'mid' ? 4 : 0)) { if (x.f.acts > 0) { const y = evalAll(x.f, false)[0]; if (y) x.v = Math.max(x.v, y.v); } }
   opt.sort((a, b) => b.v - a.v); return opt[0].m;

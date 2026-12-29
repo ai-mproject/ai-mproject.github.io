@@ -6,6 +6,7 @@ const url = Deno.env.get("SUPABASE_URL")!, key = Deno.env.get("SUPABASE_SERVICE_
 const db = createClient(url, key, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "https://ai-mproject.github.io", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Vary": "Origin" };
 const LEVELS = ["easy", "mid", "hard"], AI_NAMES = ["אורי", "בת-אל", "גיל", "דנה"], IDLE = 60_000;
+const len = (l: unknown) => ["short", "normal", "long"].includes(String(l)) ? String(l) : "normal"; // נשמר על המושב הראשון, בלי לשנות את הטבלה
 const hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clean = (s: unknown) => String(s ?? "").replace(/[\p{C}<>]/gu, "").trim().slice(0, 14) || "שחקן";
@@ -21,7 +22,7 @@ async function save(r: Room) { // שמירה רק אם איש לא שמר לפנ
   if (error) throw error; if (!data.length) throw new Bad("מישהו הקדים אותך, נסה שוב"); r.v++; r.updated_at = data[0].updated_at;
   await fetch(`${url}/realtime/v1/api/broadcast`, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ topic: `dk-${r.code}`, event: "v", payload: { v: r.v } }] }) }).catch(() => {});
 }
-const out = (r: Room, me: number) => ({ code: r.code, v: r.v, me, mode: r.mode, idle: Date.now() - Date.parse(r.updated_at), seats: r.seats.map((s: Room) => ({ name: s.name, ai: s.ai })), state: r.state ? view(r.state) : null });
+const out = (r: Room, me: number) => ({ code: r.code, v: r.v, me, mode: r.mode, len: len(r.seats[0]?.len), idle: Date.now() - Date.parse(r.updated_at), seats: r.seats.map((s: Room) => ({ name: s.name, ai: s.ai })), state: r.state ? view(r.state) : null });
 
 async function handle(b: Room) {
   if (b.a === "create") {
@@ -30,7 +31,7 @@ async function handle(b: Room) {
     if ((count ?? 0) >= 60) throw new Bad("נפתחו הרבה חדרים בשעה האחרונה, נסה שוב מאוחר יותר");
     await db.from("dk_rooms").delete().lt("updated_at", new Date(Date.now() - 7 * 86400_000).toISOString());
     const token = crypto.randomUUID(), code = Array.from({ length: 5 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(rand() * 31)]).join("");
-    const { data, error } = await db.from("dk_rooms").insert({ code, mode: b.mode === "family" ? "family" : "full", seats: [{ name: clean(b.name), h: await hash(token) }] }).select().single();
+    const { data, error } = await db.from("dk_rooms").insert({ code, mode: b.mode === "family" ? "family" : "full", seats: [{ name: clean(b.name), h: await hash(token), len: len(b.len) }] }).select().single();
     if (error) throw error; return { ...out(data, 0), token };
   }
   const r = await load(b.code), h = b.token ? await hash(String(b.token)) : "", me = h ? r.seats.findIndex((s: Room) => s.h === h) : -1;
@@ -45,6 +46,7 @@ async function handle(b: Room) {
     if (b.a === "ai") { if (r.seats.length >= 4) throw new Bad("החדר מלא"); r.seats.push({ name: AI_NAMES[r.seats.length], ai: LEVELS.includes(b.level) ? b.level : "mid" }); }
     else if (b.a === "kick") { if (!(b.i > 0 && b.i < r.seats.length)) throw new Bad("אין מושב כזה"); r.seats.splice(b.i, 1); }
     else if (b.a === "mode") r.mode = b.mode === "family" ? "family" : "full";
+    else if (b.a === "len") r.seats[0].len = len(b.len);
     else if (b.a === "start") { if (r.seats.length < 2) throw new Bad("צריך לפחות שני שחקנים"); start(r); }
     else throw new Bad("המשחק עוד לא התחיל");
   } else if (b.a === "move") { const e = apply(r.state, me, b.m); if (e) throw new Bad(e); runAI(r.state, rand); }
@@ -54,7 +56,7 @@ async function handle(b: Room) {
   else throw new Bad("פעולה לא מוכרת");
   await save(r); return out(r, me);
 }
-function start(r: Room) { r.state = newGame({ players: r.seats.map((s: Room, i: number) => ({ name: s.name, ai: s.ai, bias: s.ai ? ["missions", "buildings", "army", "dragon"][(i + Math.floor(rand() * 4)) % 4] : null })), mode: r.mode, seed: Math.floor(rand() * 2 ** 31) }); runAI(r.state, rand); }
+function start(r: Room) { r.state = newGame({ players: r.seats.map((s: Room, i: number) => ({ name: s.name, ai: s.ai, bias: s.ai ? ["missions", "buildings", "army", "dragon"][(i + Math.floor(rand() * 4)) % 4] : null })), mode: r.mode, len: len(r.seats[0].len), seed: Math.floor(rand() * 2 ** 31) }); runAI(r.state, rand); }
 
 Deno.serve(async (q) => {
   if (q.method === "OPTIONS") return new Response(null, { headers: CORS });
