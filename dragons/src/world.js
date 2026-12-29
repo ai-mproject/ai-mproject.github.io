@@ -18,7 +18,7 @@ export function height(x, z) {
   for (const [px, pz, ph, pr] of PEAK) { const q = Math.hypot(x - px, z - pz) / pr; if (q < 1) h += ph * (1 - q) ** 1.7 * (.65 + fbm(x * .55, z * .55) * .75); }
   const riv = Math.abs(x + z * -.12 - 6.9 - Math.sin(z * .3) * 1); if (z < -3 && riv < 1.7) h = lerp(-.75, h, smoothstep(riv, .45, 1.7)); // נהר
   for (let i = 0; i < 4; i++) { const k = kpos(i), q = Math.hypot(x - k.x, z - k.z); h = lerp(1.15, h, smoothstep(q, 6.6, 8.6)); const a = ANG[i], u = x * Math.sin(a) + z * Math.cos(a), w = Math.abs(x * Math.cos(a) - z * Math.sin(a)); if (u > 0 && u < 9) h = lerp(.95, h, smoothstep(w, .7, 1.7)); }
-  return lerp(.95, h, smoothstep(d, 4.1, 5.6));
+  return lerp(.95, h, smoothstep(d, 4.1, 5.6)) - smoothstep(d, 25.5, 28.5) * .9;
 }
 
 export function createWorld(canvas) {
@@ -34,7 +34,7 @@ export function createWorld(canvas) {
   { const n = phone ? 190 : 260, W = 58, g = new T.PlaneGeometry(W, W, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, c = new Float32Array(p.count * 3), a = new T.Color(), b = new T.Color();
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = height(x, z); p.setY(i, h); }
     g.computeVertexNormals(); const nn = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = p.getY(i), up = nn.getY(i), f = fbm(x * 1.1, z * 1.1), d = Math.hypot(x, z); a.set(0x7da24a).lerp(b.set(0x5f8a3c), f); if (h < .25) a.lerp(b.set(0xe2cb95), smoothstep(.25 - h, 0, .25)); if (h > 2) a.lerp(b.set(0x8a8071), smoothstep(h, 2, 3.2)); a.lerp(b.set(0x857a69), smoothstep(.86 - up, 0, .16)); if (h > 4.4 && up > .5) a.lerp(b.set(0xf7fafc), smoothstep(h, 4.3, 5.2));
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = p.getY(i), up = nn.getY(i), f = fbm(x * 1.1, z * 1.1), d = Math.hypot(x, z); a.set(0x7da24a).lerp(b.set(0x5f8a3c), f); if (h < .25) a.lerp(b.set(0xe2cb95), smoothstep(.25 - h, 0, .25)); if (h < -.35) a.lerp(b.set(0x1d5560), smoothstep(-.35 - h, 0, 1)); if (h > 2) a.lerp(b.set(0x8a8071), smoothstep(h, 2, 3.2)); a.lerp(b.set(0x857a69), smoothstep(.86 - up, 0, .16)); if (h > 4.4 && up > .5) a.lerp(b.set(0xf7fafc), smoothstep(h, 4.3, 5.2));
       for (let k = 0; k < 4; k++) { const an = ANG[k], u = x * Math.sin(an) + z * Math.cos(an), w = Math.abs(x * Math.cos(an) - z * Math.sin(an)); if (u > 2 && u < 9.8) a.lerp(b.set(0xc2a676), .85 * (1 - smoothstep(w + f * .4, .55, 1))); const q = kpos(k), kd = Math.hypot(x - q.x, z - q.z); if (kd < 5.2) a.lerp(b.set(0xb79f74), .75 * (1 - smoothstep(kd + f, 4.5, 5.5))); } if (d < 4.6) a.lerp(b.set(0xc9bca2), 1 - smoothstep(d, 4, 4.6)); a.toArray(c, i * 3); }
     g.setAttribute('color', new T.BufferAttribute(c, 3)); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 14, uv.getY(i) * 14); const mat = D.MAT.leaf.clone(); mat.flatShading = false; mat.bumpMap = mat.map; mat.bumpScale = 1.4; const m = new T.Mesh(g, mat); m.receiveShadow = m.castShadow = true; sc.add(m); }
   // ---------- ים, מגש ושולחן ----------
