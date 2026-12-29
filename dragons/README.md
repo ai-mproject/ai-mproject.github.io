@@ -1,0 +1,6 @@
+# ממלכת הדרקונים
+משחק לוח דיגיטלי תלת־ממדי, עם חברים דרך קישור או מול המחשב: https://ai-mproject.github.io/dragons/
+
+- [ספר התוכנית](https://claude.ai/artifact/UGpyoBJ4yHrLpPhN8TKMBv) · [החוקים](RULES.md)
+- `src/engine.js` חוקים, `src/ai.js` שחקני מחשב, `src/world.js` ו־`src/models.js` העולם, `src/main.js` ממשק, `server/` השרת (Supabase, פונקציה `dragons`, טבלה `dk_rooms`)
+- אחרי שינוי ב־`src`: להריץ `tools/build.sh`. אחרי שינוי ב־`engine.js` או `ai.js`: לפרוס גם את השרת
