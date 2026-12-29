@@ -80,7 +80,7 @@ W.onToy = id => { snd.unlock(); if (X.ch) X.ch.send('toy', { id }); }; W.onPick 
 const pick = i => { X.sel = X.sel.includes(i) ? X.sel.filter(k => k !== i) : [...X.sel, i].slice(-2); if (X.sel.length + X.blind > 2) X.blind = 2 - X.sel.length; };
 
 // ---------- השתוללות: מה עושים כשמישהו זורק עליך ספינה ----------
-const PR = { ship: 'זרק ספינה על', throw: 'זרק משהו על', fire: 'הצית אש אצל', bomb: 'הפיל פצצה על', bolt: 'הוריד ברק על' }; let misT = [], prT = 0, backT = 0;
+const PR = { ship: 'זרק ספינה על', throw: 'זרק משהו על', fire: 'הצית את', bomb: 'הפיל פצצה על', bolt: 'הוריד ברק על' }; let misT = [], prT = 0, backT = 0;
 const okMis = () => { const n = Date.now(); misT = misT.filter(t => n - t < 1000); return misT.push(n) <= 40; }; // לא יותר מ־40 אירועים בשנייה
 function gotMis(p) { const b = p?.by; if (!X.shown || !okMis() || !Number.isInteger(b) || b < 0 || b >= X.shown.players.length || b === X.me) return; W.mis?.remote(p, b); }
 if (!W.flat) { W.onMis = e => { if (X.scr === 'game' && X.ch) X.ch.send('mis', { ...e, by: X.me }); if (X.tut) tut.fun(e); };
