@@ -32,7 +32,7 @@ export function createMischief(ctx) {
   }
   // ---------- מכות ואש ----------
   function hit(k, p, f) { for (const id in k.b) { const m = k.b[id].m; m.getWorldPosition(v0); const d = Math.hypot(v0.x - p.x, v0.z - p.z); if (d < 2.6) wob.push({ m, t: 0, f: f * (1 - d / 3.4), r: m.rotation.clone() }); } }
-  const char = new Map(), charred = m => { if (!char.has(m)) { const c = m.clone(); c.color = new T.Color(0x2e2623); if (c.emissive) { c.emissive.set(0xff4a12); c.emissiveIntensity = .22; } c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; char.set(m, c); } return char.get(m); };
+  const char = new Map(), charred = m => { if (!char.has(m)) { const c = m.clone(); c.color = new T.Color(0x2e2623); if (c.emissive) { c.emissive.set(0xff4a12); c.emissiveIntensity = .035; } c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; char.set(m, c); } return char.get(m); };
   function ignite(id, by) {
     const f0 = fires.find(f => f.id === id); if (f0) { f0.t = Math.min(f0.t, 1); return true; } let o, p, r = .8, h = 1.4, tree;
     if (/^b:\d:\w+$/.test(id)) { const [, k, b] = id.split(':'), B = ctx.K()[+k]?.b, q = B && Object.hasOwn(B, b) && B[b]; if (!q) return false; o = q.m; } else if (/^t:\w+:\d+$/.test(id)) { tree = ctx.tree(id); if (!tree) return false; p = tree.p.clone(); r = .4; h = 1.3; } else { const t = ctx.find(id); if (!t || t.gone) return false; o = t.o; }
