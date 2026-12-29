@@ -5,7 +5,7 @@ export const FAMILY_B = ['warehouse', 'mine', 'market', 'academy'];
 export const C = {
   target: { full: 15, family: 12 }, actions: 2, maxRounds: 40, goldCap: 10,
   wh: [0, 4, 6, 8], yard: 3, hand: 2, market: 5, row: 3,
-  build: [3, 3, 3], citadelExtra: 1, citadelVp: [0, 1, 3, 5], l3vp: 2, l3set: 2, flagVp: 2,
+  build: [3, 3, 3], citadelExtra: 1, citadelVp: [0, 1, 3, 5], l3vp: 2, l3set: 2, flagVp: 2, trackCap: 8,
   price: [0, 1, 2, 3], mGold: [0, 2, 3, 0], mVp: [0, 0, 1, 4], mCost: [0, 3, 5, 8],
   soldier: 2, pool: 10, infirmary: 3, flagCap: 2, dragonFlagCap: 1, loot: 2, lootGold: 1,
   feed: [{ food: 3 }, { food: 4 }, { food: 6, iron: 1 }], dragonVp: [0, 1, 3, 6], dragonOut: 3, burn: [0, 0, 2, 3],
@@ -80,6 +80,7 @@ export function points(p) {
   let l3 = 0; for (const b of B) if (b !== 'citadel' && p.b[b] >= 3) l3++;
   const buildings = l3 * C.l3vp + (l3 >= 3 ? C.l3set : 0) + C.citadelVp[p.b.citadel];
   const o = { missions: p.vpM, buildings, dragon: C.dragonVp[p.dragon], flags: sum(p.flags) * C.flagVp };
+  for (const k in o) o[k] = Math.min(C.trackCap, o[k]);
   o.total = o.missions + o.buildings + o.dragon + o.flags; return o;
 }
 export function split(p) {
