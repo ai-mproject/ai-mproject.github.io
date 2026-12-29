@@ -1,4 +1,4 @@
-// ממלכת הדרקונים — מנוע החוקים (גרסה 5). טהור: רץ בדפדפן, בסימולציה ובשרת.
+// ממלכת הדרקונים — מנוע החוקים (גרסה 5.1). טהור: רץ בדפדפן, בסימולציה ובשרת.
 export const R = ['wood', 'stone', 'iron', 'food'];
 export const B = ['warehouse', 'mine', 'market', 'academy', 'treasury', 'citadel'];
 export const FAMILY_B = ['warehouse', 'mine', 'market', 'academy'];
@@ -9,9 +9,9 @@ export const C = {
   build: [3, 3, 3], citadelExtra: 1, citadelVp: [0, 1, 3, 5], l3vp: 2, l3set: 2, flagVp: 2, wallVp: 3, wallNeed: { full: 3, family: 2 }, knightVp: 2, knightNeed: 2, trackCap: 8 /* לחדרים ישנים בלי p.cap */,
   price: [0, 1, 2, 3], mGold: [0, 2, 3, 0], mVp: [0, 0, 2, 5], mCost: [0, 3, 5, 7],
   soldier: 2, pool: 10, infirmary: 3, flagCap: 2, dragonFlagCap: 1, loot: 2, lootGold: 1,
-  feed: [{ food: 3 }, { food: 4 }, { food: 6, iron: 1 }], dragonVp: [0, 1, 3, 6], dragonOut: 3, burn: [0, 0, 2, 3],
+  feed: [{ food: 3 }, { food: 4 }, { food: 6, iron: 1 }], dragonVp: [0, 1, 3, 6], dragonOut: 3, burn: [0, 0, 2, 3], dragonLoot: [0, 0, 1, 2],
   bag1: { wood: 20, stone: 15, food: 14, iron: 6 },
-  bag2: { wood: 8, stone: 14, iron: 16, food: 10, wild: 2, harvest: 2, fair: 2 },
+  bag2: { wood: 10, stone: 16, iron: 12, food: 10, wild: 2, harvest: 2, fair: 2 },
 };
 // דמויות אורחות: מגיעות לראשון שעומד בתנאי בסוף תורו. ok מחזיר כמה מהתנאי הושלם (0 עד 1).
 const lv = (p, l) => { let n = 0; for (const b of B) if (p.b[b] >= l) n++; return n; }, part = (...a) => a.reduce((s, [x, n]) => s + Math.min(1, x / n), 0) / a.length;
@@ -35,10 +35,12 @@ function rnd(st, n) { // mulberry32
 const shuffle = (st, a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(st, i + 1);[a[i], a[j]] = [a[j], a[i]]; } return a; };
 const spread = o => Object.entries(o).flatMap(([k, n]) => Array(n).fill(k));
 
+// איזה משאב כל משימה מוזילה לתמיד: שביל ליער מוזיל עץ, מכרה מוזיל ברזל
+export const SYM = [, ['wood', 'food', 'stone', 'wood', 'food', 'food', 'wood', 'stone'], ['stone', 'food', 'iron', 'food', 'stone', 'iron', 'wood', 'wood'], ['iron', 'stone', 'iron', 'food', 'wood', 'stone', 'wood', 'food']];
 function mission(st, tier, id) {
   const cost = zero(), pool = [, ['wood', 'wood', 'stone', 'food'], ['wood', 'stone', 'stone', 'iron', 'food'], ['stone', 'iron', 'iron', 'food', 'wood']][tier];
   for (let i = 0; i < C.mCost[tier]; i++) cost[pool[rnd(st, pool.length)]]++;
-  const m = { id, tier, n: rnd(st, 8), cost, sym: tier === 1 ? ['wood', 'stone', 'food'][rnd(st, 3)] : R[rnd(st, 4)] };
+  const n = rnd(st, 8), m = { id, tier, n, cost, sym: SYM[tier][n] };
   if (tier === 3) m.req = (st.mode === 'family' ? ['dragon', 'building'] : ['army', 'dragon', 'building'])[id % (st.mode === 'family' ? 2 : 3)];
   return m;
 }
@@ -50,7 +52,7 @@ export function newGame({ players, mode = 'full', seed = 1, len = 'normal' }) {
   for (const t of [1, 2, 3]) { for (let i = 0; i < [0, 30, 30, 30][t]; i++) st.decks[t].push(mission(st, t, ++id)); shuffle(st, st.decks[t]); }
   for (const q of players) {
     const p = { name: q.name, ai: q.ai || null, bias: q.bias || null, res: zero(), gold: 3, b: Object.fromEntries(B.map(b => [b, b === 'warehouse' ? 1 : 0])),
-      disc: zero(), cap, guests: [], dia: [], wall: false, knight: false, hand: [st.decks[1].pop()], done: 0, vpM: 0, dragon: 0, dOut: false, dReady: false, pool: C.pool, guards: 0, out: 0, ready: 0, hurt: 0,
+      disc: zero(), cap, guests: [], dia: [], wall: false, knight: false, hand: [st.decks[1].pop()], works: [], done: 0, vpM: 0, dragon: 0, dOut: false, dReady: false, pool: C.pool, guards: 0, out: 0, ready: 0, hurt: 0,
       flags: players.map(() => 0), dFlags: players.map(() => 0), keep: ['iron', 'stone', 'food', 'wood'] };
     for (let i = 0; i < 5; i++) p.res[st.bag.splice(rnd(st, st.bag.length), 1)[0]]++;
     st.players.push(p);
@@ -136,7 +138,7 @@ function income(p, iron) {
   p.res[r]++; return r;
 }
 function startTurn(st) {
-  const p = st.players[st.turn]; st.acts = C.actions; st.traded = false; st.offer = null; p.ready = p.out; p.dReady = p.dOut;
+  const p = st.players[st.turn]; st.did = []; st.pend = null; st.acts = C.actions; st.traded = false; st.offer = null; p.ready = p.out; p.dReady = p.dOut;
   const got = []; for (let i = 0; i < [0, 1, 2, 2][p.b.mine]; i++) got.push(income(p, p.b.mine >= 3));
   if (p.dragon >= 2) got.push(income(p, true));
   ev(st, 'turn', { p: st.turn, round: st.round, got });
@@ -163,14 +165,28 @@ const hospital = (p, n) => { const a = Math.min(C.infirmary - p.hurt, n); p.hurt
 
 // אביר הממלכה: הכי הרבה דגלים. אפשר לקחת אותו ממי שמחזיק
 function knight(st, i) { const p = st.players[i], n = sum(p.flags); if (!st.diamonds || st.knight === i || n < C.knightNeed || (st.knight != null && n <= sum(st.players[st.knight].flags))) return; const from = st.knight; if (from != null) st.players[from].knight = false; st.knight = i; p.knight = true; ev(st, 'knight', { p: i, from }); }
+// שלל: התוקף לוקח עד n מהחצר. כשיש ממה לבחור הוא בוחר, וזה מחכה ב־st.pend. AI ותכנון בוחרים לבד.
+function takeLoot(st, i, to, n, dry) {
+  const p = st.players[i], t = st.players[to], y = split(t).yard, tot = sum(y), loot = []; n = Math.min(n, tot);
+  if (n < tot && R.filter(r => y[r]).length > 1 && !dry && !p.ai) { st.pend = { k: 'loot', to, n }; return { loot, choose: n }; }
+  for (const r of p.keep) while (y[r] > 0 && loot.length < n) { y[r]--; t.res[r]--; p.res[r]++; loot.push(r); } return { loot };
+}
+function doBurn(st, p, o) { const l = spread(o); for (const r of l) { p.res[r]--; st.bag.push(r); } return l; }
+const cheapest = (p, n) => { const w = split(p).wh, o = zero(); for (const r of [...p.keep].reverse()) while (w[r] > 0 && n > 0) { w[r]--; o[r]++; n--; } return o; };
+export const burnLeft = p => Math.min(p.burn || 0, sum(split(p).wh));
+const pickOk = (o, from, n) => o && typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([r, k]) => R.includes(r) && Number.isInteger(k) && k >= 0 && k <= from[r]) && sum(o) === n;
 const ACT = {
   take(st, p, i, m, dry) {
     const x = m.i; if (!Array.isArray(x) || x.length > 2 || new Set(x).size !== x.length || x.some(k => !Number.isInteger(k) || k < 0 || !st.market[k])) return 'בחירה לא חוקית';
     const blind = Math.max(0, Math.min(2 - x.length, m.blind | 0)); if (!x.length && !blind) return 'לא נבחר דבר';
-    const got = x.map(k => st.market[k]); st.market = st.market.filter((_, k) => !x.includes(k)); got.forEach(r => p.res[r]++);
+    const got = x.map(k => st.market[k]); if (got.includes('iron') && !p.b.academy && x.length + blind > 1) return 'בלי אקדמיה, ברזל אחד תופס פעולה שלמה'; st.market = st.market.filter((_, k) => !x.includes(k)); got.forEach(r => p.res[r]++);
     if (dry) return; ev(st, 'take', { p: i, res: got });
     for (let k = 0; k < blind; k++) { const r = draw(st); if (r) { p.res[r]++; ev(st, 'take', { p: i, res: [r], blind: true }); } }
     fill(st);
+  },
+  mix(st, p, i, m, dry) { // ערבוב השוק: 5 משאבים חדשים, ואז בוחרים אחד
+    if (dry) { const n = need(p); p.res[n && n !== 'iron' ? n : 'food']++; return; } if (!st.bag.some(r => R.includes(r))) return 'השק ריק, אין במה להחליף';
+    const old = st.market; st.market = []; fill(st); st.bag.push(...old); fill(st); st.pend = { k: 'pick' }; ev(st, 'mix', { p: i });
   },
   build(st, p, i, m) {
     if (!buildings(st).includes(m.id)) return 'אין מבנה כזה'; const c = buildCost(p, m.id); if (!c) return 'המבנה ברמה הגבוהה ביותר'; if (!canPay(p, c)) return 'חסרים משאבים';
@@ -184,32 +200,32 @@ const ACT = {
   },
   complete(st, p, i, m) {
     const x = Number.isInteger(m.i) && p.hand[m.i]; if (!x) return 'אין משימה כזאת'; if (!reqOk(p, x)) return 'הדרישה עוד לא מתקיימת'; const c = missionCost(p, x); if (!canPay(p, c)) return 'חסרים משאבים';
-    pay(st, p, c); p.hand.splice(m.i, 1); p.done++; p.disc[x.sym]++; const g = C.mGold[x.tier] + p.b.treasury; p.gold = Math.min(C.goldCap, p.gold + g); p.vpM += C.mVp[x.tier];
+    pay(st, p, c); p.hand.splice(m.i, 1); p.done++; if (p.works) p.works = [...p.works, [x.tier, x.n]]; p.disc[x.sym]++; const g = C.mGold[x.tier] + p.b.treasury; p.gold = Math.min(C.goldCap, p.gold + g); p.vpM += C.mVp[x.tier];
     ev(st, 'complete', { p: i, m: x, vp: C.mVp[x.tier], gold: g });
   },
   feed(st, p, i) { const c = feedCost(p); if (!c) return 'הדרקון כבר אגדי'; if (!canFeed(p)) return p.dragon === 1 && canPay(p, c) ? 'צריך מבנה ברמה 2' : 'חסר מזון'; pay(st, p, c); p.dragon++; ev(st, 'feed', { p: i, l: p.dragon }); },
   recruit(st, p, i, m) { const n = m.n | 0; if (n < 1 || n > p.pool || p.gold < n * C.soldier) return 'חסר זהב'; p.gold -= n * C.soldier; p.pool -= n; p.guards += n; ev(st, 'recruit', { p: i, n }); },
   out(st, p, i, m) { const n = m.n | 0; if (n < 1 || n > p.guards) return 'אין מספיק שומרים'; p.guards -= n; p.out += n; ev(st, 'out', { p: i, n }); },
   back(st, p, i) { if (!p.out) return 'אין חיילים בחוץ'; const n = p.out; p.guards += n; p.out = p.ready = 0; ev(st, 'back', { p: i, n }); },
-  attack(st, p, i, m) {
+  attack(st, p, i, m, dry) {
     if (!targetOk(st, i, m.to)) return 'אי אפשר לתקוף את השחקן הזה'; if (!p.ready) return 'החיילים עוד לא מוכנים';
-    const t = st.players[m.to], A = p.ready, D = defense(t), ok = A > D, hurt = Math.min(A, Math.ceil(D / 2)); let lost = 0, loot = [], flag = false, gold = 0;
+    const t = st.players[m.to], A = p.ready, D = defense(t), ok = A > D, hurt = Math.min(A, Math.ceil(D / 2)); let lost = 0, L = { loot: [] }, flag = false, gold = 0;
     if (ok) {
-      lost = Math.floor(t.guards / 2); t.guards -= lost; hospital(t, lost); const y = split(t).yard;
-      for (const r of p.keep) while (y[r] > 0 && loot.length < C.loot) { y[r]--; t.res[r]--; p.res[r]++; loot.push(r); }
+      lost = Math.floor(t.guards / 2); t.guards -= lost; hospital(t, lost); L = takeLoot(st, i, m.to, C.loot, dry);
       if (p.flags[m.to] < C.flagCap) { p.flags[m.to]++; flag = true; } gold = Math.min(C.lootGold, C.goldCap - p.gold); p.gold += gold; st.shield = m.to;
     }
-    p.out -= A; p.ready = 0; hospital(p, hurt); p.guards += A - hurt; ev(st, 'attack', { p: i, to: m.to, A, D, ok, hurt, lost, loot, flag, gold }); knight(st, i);
+    p.out -= A; p.ready = 0; hospital(p, hurt); p.guards += A - hurt; ev(st, 'attack', { p: i, to: m.to, A, D, ok, hurt, lost, ...L, flag, gold }); knight(st, i);
   },
   dout(st, p, i) { if (p.dragon < 2) return 'הדרקון עוד צעיר'; if (p.dOut) return 'הדרקון כבר בחוץ'; if (p.res.food < C.dragonOut) return 'חסר מזון'; p.res.food -= C.dragonOut; p.dOut = true; ev(st, 'dout', { p: i }); },
-  dattack(st, p, i, m) {
+  dattack(st, p, i, m, dry) {
     if (!targetOk(st, i, m.to)) return 'אי אפשר לתקוף את השחקן הזה'; if (!p.dReady) return 'הדרקון עוד לא מוכן';
-    const t = st.players[m.to], A = p.dragon, D = dragonDefense(t), ok = A > D, burn = []; let flag = false;
+    const t = st.players[m.to], A = p.dragon, D = dragonDefense(t), ok = A > D; let burn = [], burnN = 0, L = { loot: [] }, flag = false;
     if (ok) {
-      const w = split(t).wh; for (const r of [...t.keep].reverse()) while (w[r] > 0 && burn.length < C.burn[A]) { w[r]--; t.res[r]--; st.bag.push(r); burn.push(r); }
+      L = takeLoot(st, i, m.to, C.dragonLoot[A], dry); burnN = Math.min(C.burn[A], sum(split(t).wh)); // המותקף בוחר מה נשרף
+      if (dry || t.ai || R.filter(r => split(t).wh[r]).length < 2) { burn = doBurn(st, t, cheapest(t, burnN)); burnN = 0; } else t.burn = (t.burn || 0) + burnN;
       if (p.flags[m.to] < C.flagCap && p.dFlags[m.to] < C.dragonFlagCap) { p.flags[m.to]++; p.dFlags[m.to]++; flag = true; } st.shield = m.to;
     }
-    p.dOut = p.dReady = false; ev(st, 'dattack', { p: i, to: m.to, A, D, ok, burn, flag }); knight(st, i);
+    p.dOut = p.dReady = false; ev(st, 'dattack', { p: i, to: m.to, A, D, ok, burn, burnN, ...L, flag }); knight(st, i);
   },
 };
 const ARMY = ['recruit', 'out', 'back', 'attack', 'dout', 'dattack'];
@@ -233,17 +249,25 @@ export function apply(st, seat, m, dry) {
     if (m.keep) { if (!Array.isArray(m.keep) || [...m.keep].sort().join() !== [...R].sort().join()) return 'סדר לא חוקי'; p.keep = [...m.keep]; }
     if ('want' in m) p.want = R.includes(m.want) ? m.want : null; return;
   }
+  if (m.t === 'burn') { const n = burnLeft(p); if (!n) return 'אין מה לשרוף'; if (!pickOk(m.res, split(p).wh, n)) return `בוחרים ${n} משאבים מהמחסן`; ev(st, 'burn', { p: seat, res: doBurn(st, p, m.res) }); p.burn = 0; return; }
+  if (burnLeft(p)) return 'קודם בוחרים מה נשרף במחסן';
   if (m.t === 'accept') {
     const o = st.offer; if (!o || o.p === seat) return 'אין הצעה'; const q = st.players[o.p]; if (!canPay(p, o.get)) return 'חסרים לך משאבים'; if (!canPay(q, o.give)) return 'ההצעה כבר לא תקפה';
     for (const r in o.give) { q.res[r] -= o.give[r]; p.res[r] += o.give[r]; } for (const r in o.get) { p.res[r] -= o.get[r]; q.res[r] += o.get[r]; }
-    st.traded = true; st.offer = null; ev(st, 'deal', { p: o.p, to: seat, give: o.give, get: o.get }); return;
+    st.traded = true; if (st.did) st.did.push('deal'); st.offer = null; ev(st, 'deal', { p: o.p, to: seat, give: o.give, get: o.get }); return;
   }
   if (seat !== st.turn) return 'זה לא התור שלך';
-  if (Object.hasOwn(FREE, m.t)) return FREE[m.t](st, p, seat, m);
+  if (st.pend) { // בחירה שחייבים לסיים לפני הכול
+    const q = st.pend;
+    if (q.k === 'pick') { if (m.t !== 'pick') return 'קודם בוחרים משאב אחד מהשוק'; if (!Number.isInteger(m.i) || !st.market[m.i]) return 'בחירה לא חוקית'; const r = st.market.splice(m.i, 1)[0]; p.res[r]++; st.pend = null; ev(st, 'take', { p: seat, res: [r] }); if (!dry) fill(st); return; }
+    if (m.t !== 'loot') return 'קודם בוחרים את השלל'; const t = st.players[q.to]; if (!pickOk(m.res, split(t).yard, Math.min(q.n, sum(split(t).yard)))) return `בוחרים ${q.n} משאבים מהחצר`;
+    for (const r in m.res) { t.res[r] -= m.res[r]; p.res[r] += m.res[r]; } st.pend = null; ev(st, 'loot', { p: seat, to: q.to, res: spread(m.res) }); return;
+  }
+  if (Object.hasOwn(FREE, m.t)) { const err = FREE[m.t](st, p, seat, m), d = st.did; if (!err && m.t !== 'end' && m.t !== 'offer' && m.t !== 'unoffer' && d) d.push(m.t); return err; }
   if (!Object.hasOwn(ACT, m.t)) return 'מהלך לא חוקי';
   if (st.mode === 'family' && ARMY.includes(m.t)) return 'אין צבא במצב המשפחתי';
   if (st.acts < 1) return 'נגמרו הפעולות בתור הזה';
-  const err = ACT[m.t](st, p, seat, m, dry); if (!err) st.acts--; return err;
+  const err = ACT[m.t](st, p, seat, m, dry); if (!err) { st.acts--; if (st.did) st.did.push(m.t === 'build' ? 'build:' + m.id : m.t); } return err;
 }
 // מה ששחקן רשאי לראות: בלי תוכן השק, הערימות ומחולל המספרים.
 export function view(st) { const { rng, bag, decks, ...o } = st; return { ...o, bagN: bag.length, bag2: st.round >= 3 }; }

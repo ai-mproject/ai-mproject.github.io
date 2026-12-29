@@ -1,9 +1,9 @@
 // שחקני מחשב. מעריכים כל מהלך לפי שווי המצב אחריו; רמה קלה טועה יותר, רמה קשה מתכננת שתי פעולות קדימה.
-import { R, B, C, apply, points, split, cap, defense, dragonDefense, handLimit, buildCost, missionCost, reqOk, feedCost, canFeed, buildings, marketRate, upkeep, canPay, GUESTS } from './engine.js';
+import { R, B, C, apply, points, split, cap, defense, dragonDefense, handLimit, buildCost, missionCost, reqOk, feedCost, canFeed, buildings, marketRate, upkeep, canPay, burnLeft, GUESTS } from './engine.js';
 const sum = o => { let s = 0; for (const k in o) s += o[k]; return s; };
 function fork(st) { // עותק קל: רק מה שמהלך משנה
   return { ...st, market: st.market.slice(), rows: { 1: st.rows[1].slice(), 2: st.rows[2].slice(), 3: st.rows[3].slice() }, bag: [], decks: { 1: [], 2: [], 3: [] }, evs: [],
-    players: st.players.map(p => ({ ...p, res: { ...p.res }, b: { ...p.b }, disc: { ...p.disc }, hand: p.hand.slice(), flags: p.flags.slice(), dFlags: p.dFlags.slice(), guests: p.guests.slice(), dia: p.dia.slice() })), guests: st.guests.slice(), diamonds: { ...st.diamonds } };
+    players: st.players.map(p => ({ ...p, res: { ...p.res }, b: { ...p.b }, disc: { ...p.disc }, hand: p.hand.slice(), flags: p.flags.slice(), dFlags: p.dFlags.slice(), guests: p.guests.slice(), dia: p.dia.slice() })), did: null, guests: st.guests.slice(), diamonds: { ...st.diamonds } };
 }
 const W = { missions: { missions: 1.35 }, buildings: { buildings: 1.5 }, army: { flags: 1.5 }, dragon: { dragon: 1.5 } };
 export const K = { m0: .05, m1: .6, d: .25 };
@@ -43,7 +43,7 @@ export function moves(st, i) {
   if (p.hand.length < handLimit(p)) for (const tier of [1, 2, 3]) if (p.gold >= C.price[tier]) st.rows[tier].forEach((_, k) => o.push({ t: 'buy', tier, i: k }));
   if (canFeed(p)) o.push({ t: 'feed' });
   const seen = new Set(); for (let a = 0; a < st.market.length; a++) for (let b = a + 1; b < st.market.length; b++) { const k = [st.market[a], st.market[b]].sort().join(); if (!seen.has(k)) { seen.add(k); o.push({ t: 'take', i: [a, b] }); } }
-  if (st.market.length === 1) o.push({ t: 'take', i: [0] });
+  { const k = st.market.indexOf('iron'); if (k >= 0 && !p.b.academy) o.push({ t: 'take', i: [k] }); else if (st.market.length === 1) o.push({ t: 'take', i: [0] }); } if (st.bagN || st.bag.length) o.push({ t: 'mix' });
   if (full) {
     for (let n = 1; n <= Math.min(3, p.pool, Math.floor(p.gold / C.soldier)); n++) o.push({ t: 'recruit', n });
     for (let n = 1; n <= p.guards; n++) o.push({ t: 'out', n }); if (p.out) o.push({ t: 'back' }); if (p.dragon >= 2 && !p.dOut && p.res.food >= C.dragonOut) o.push({ t: 'dout' });
@@ -58,6 +58,9 @@ const NOISE = { easy: 9, mid: 2.5, hard: 0 };
 // המהלך הבא של שחקן מחשב. rand מגיע מבחוץ כדי שהסימולציה תהיה חוזרת.
 export function choose(st, i, level = 'mid', rand = Math.random, allow = null) {
   const p = st.players[i], nz = () => (rand() - .5) * 2 * NOISE[level], tryM = (s, m) => { const f = fork(s); return apply(f, i, m, true) ? null : f; };
+  if (burnLeft(p)) { let n = burnLeft(p); const w = split(p).wh, res = {}; for (const r of [...p.keep].reverse()) { const k = Math.min(n, w[r]); if (k) res[r] = k; n -= k; } return { t: 'burn', res }; }
+  if (st.pend) { const o = []; if (st.pend.k === 'pick') st.market.forEach((_, k) => o.push({ t: 'pick', i: k })); else { const y = split(st.players[st.pend.to]).yard, l = R.flatMap(r => Array(y[r]).fill(r)), n = Math.min(st.pend.n, l.length); if (n < 2) for (const r of new Set(l)) o.push({ t: 'loot', res: { [r]: 1 } }); else for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) o.push({ t: 'loot', res: l[a] === l[b] ? { [l[a]]: 2 } : { [l[a]]: 1, [l[b]]: 1 } }); if (!n) o.push({ t: 'loot', res: {} }); }
+    return o.map(m => { const f = tryM(st, m); return [f ? value(f, i) : -1e9, m]; }).sort((a, b) => b[0] - a[0])[0][1]; }
   if (p.hurt && p.res.food >= 3) return { t: 'heal' };
   const base = value(st, i);
   if (st.acts < 1) { let best = null, bv = base + .8; if (level !== 'easy') for (const m of trades(st, i)) { const f = tryM(st, m); if (f) { const v = value(f, i); if (v > bv) { bv = v; best = m; } } } return best || { t: 'end' }; }
@@ -71,6 +74,7 @@ export function wants(st, i) { const f = fork(st); return !apply(f, i, { t: 'acc
 // מריץ את כל תורות המחשב עד שמגיע תור של אדם, ועונה להצעות סחר.
 export function runAI(st, rand = Math.random) {
   if (st.offer) { const k = st.players.findIndex((p, i) => p.ai && i !== st.offer.p && wants(st, i)); if (k >= 0) apply(st, k, { t: 'accept' }); }
+  st.players.forEach((p, i) => { if (p.ai && burnLeft(p)) apply(st, i, choose(st, i, p.ai, rand)); });
   for (let g = 0; g < 200 && !st.over && st.players[st.turn].ai; g++) playOne(st, st.players[st.turn].ai, rand);
 }
 export function playOne(st, level, rand = Math.random) { const i = st.turn; if (apply(st, i, choose(st, i, level, rand))) apply(st, i, { t: 'end' }); }

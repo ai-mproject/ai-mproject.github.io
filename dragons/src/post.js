@@ -21,6 +21,6 @@ export function createPost(gl, sc, cam) {
 void main(){ float d = abs(v.y-foc), b = smoothstep(.2,.62,d)*amt; vec3 c = texture2D(tDiffuse,v).rgb; if (b > .02) { float n=1.; for (int i=1;i<20;i++){ float a=float(i)*2.39996, r=sqrt(float(i)/19.)*b*7.; vec3 s=texture2D(tDiffuse, v+vec2(cos(a),sin(a))*r*px).rgb; float k=1.+dot(s,vec3(.5)); c+=s*k; n+=k; } c/=n; }
  float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.12-night*.2); c=mix(c,c*c*(3.-2.*c),.22); c+=(vec3(.018,.012,-.012)*(1.-night)+vec3(-.008,.0,.02)*night)*(1.-l); vec2 e=v-.5; c*=1.-dot(e,e)*.62; gl_FragColor=vec4(c,1.); }` });
   c.addPass(new RenderPass(sc, cam)); c.addPass(ao); c.addPass(bloom); c.addPass(new OutputPass()); c.addPass(lens);
-  const apply = () => { ao.enabled = q > 1; bloom.enabled = q > 0; lens.uniforms.amt.value = q > 0 ? 1 : 0; };
+  const apply = () => { ao.enabled = q > 1; bloom.enabled = q > 0; lens.uniforms.amt.value = q > 0 ? .28 : 0; };
   return { render: () => c.render(), size: (W, H, pr) => { w = W; h = H; c.setPixelRatio(pr); c.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); ao.uniforms.px.value.set(1 / (w * pr), 1 / (h * pr)); lens.uniforms.px.value.set(1.5 / (w * pr) * Math.max(1, pr), 1.5 / (h * pr) * Math.max(1, pr)); }, set quality(v) { q = v; apply(); }, set night(v) { lens.uniforms.night.value = v; }, set focus(v) { lens.uniforms.foc.value = v; } };
 }
