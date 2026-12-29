@@ -40,7 +40,7 @@ export function createMischief(ctx) {
     const t = o && ctx.find(id); if (t?.kind === 'balloon') { pop(id, by); return true; } snd.play('fire'); fires.push({ id, o, p, r, h, tree, t: 0, by }); if (fires.length > 14) end(fires.shift());
     if (t?.kind === 'person') { t.o.userData.panic = 4; snd.play('yelp'); } prank('fire', p, by, id); return true;
   }
-  const swap = (f, on) => { if (f.black === on) return; f.black = on; if (f.tree) f.tree.paint(on ? .13 : 1); else f.o.traverse(m => { if (!m.isMesh || m.material === D.MAT.glow) return; if (on) { m.userData.m0 ??= m.material; m.material = charred(m.userData.m0); } else if (m.userData.m0) m.material = m.userData.m0; }); };
+  const swap = (f, on) => { if (f.black === on) return; f.black = on; if (f.o) f.o.userData.wake = true; if (f.tree) f.tree.paint(on ? .13 : 1); else f.o.traverse(m => { if (!m.isMesh || m.material === D.MAT.glow) return; if (on) { m.userData.m0 ??= m.material; m.material = charred(m.userData.m0); } else if (m.userData.m0) m.material = m.userData.m0; }); };
   const end = f => { swap(f, false); const q = f.p.clone().add(V(0, f.h * .5, 0)); for (let i = 0; i < 8; i++) puff(q.clone().add(V(rnd(-f.r, f.r), 0, rnd(-f.r, f.r))), 0xe9e2d2, .9); };
   function pop(id, by) { const t = ctx.find(id); if (!t || t.gone) return; const l = loose.get(id) || take(id); if (!l) return; if (held === l) held = null; const p = l.pos.clone().add(V(0, 2, 0)); snd.play('boom'); flash = 1; flashL.position.copy(p); for (const c of [0xff6a1f, 0xffc04a, 0xb8322a, 0xe9b13c]) burst(p, c, 34, 8, 1.3); l.pos.copy(p); smash(l, 16, 18, [0xb8322a, 0xe9b13c, 0xf0e0c0]); ctx.shake(.35); if (by) ctx.onPrank({ what: 'balloon', by, id }); }
   function boom(p, by) {

@@ -15,12 +15,12 @@ void main(){ vec4 c = texture2D(tDiffuse,v); float d = texture2D(tDepth,v).r; if
  float o = clamp(1.-a/16.*2.1,.25,1.); gl_FragColor = vec4(c.rgb*mix(vec3(o*o*.9+.1,o*o*.95+.05,o), vec3(1.), smoothstep(1.2,3.,dot(c.rgb,vec3(.4)))), c.a); }` }); this.cam = cam; }
   render(r, w, b, ...x) { const u = this.uniforms; u.tDepth.value = b.depthTexture; u.P.value = this.cam.projectionMatrix; u.I.value = this.cam.projectionMatrixInverse; super.render(r, w, b, ...x); }
 }
-export function createPost(gl, sc, cam) {
-  let q = 2, w = 1, h = 1; const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType) }), c = new EffectComposer(gl, rt), ao = new AO(cam), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .16, .55, 1.9);
+export function createPost(gl, sc, cam, samples = 4) {
+  let q = 2, w = 1, h = 1; const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType) }), c = new EffectComposer(gl, rt), ao = new AO(cam), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .16, .55, 1.9);
   const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, px: { value: new T.Vector2() }, foc: { value: .5 }, amt: { value: 1 }, night: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec2 px; uniform float foc, amt, night;
 void main(){ float d = abs(v.y-foc), b = smoothstep(.2,.62,d)*amt; vec3 c = texture2D(tDiffuse,v).rgb; if (b > .02) { float n=1.; for (int i=1;i<20;i++){ float a=float(i)*2.39996, r=sqrt(float(i)/19.)*b*7.; vec3 s=texture2D(tDiffuse, v+vec2(cos(a),sin(a))*r*px).rgb; float k=1.+dot(s,vec3(.5)); c+=s*k; n+=k; } c/=n; }
  float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.12-night*.2); c=mix(c,c*c*(3.-2.*c),.22); c+=(vec3(.018,.012,-.012)*(1.-night)+vec3(-.008,.0,.02)*night)*(1.-l); vec2 e=v-.5; c*=1.-dot(e,e)*.62; gl_FragColor=vec4(c,1.); }` });
   c.addPass(new RenderPass(sc, cam)); c.addPass(ao); c.addPass(bloom); c.addPass(new OutputPass()); c.addPass(lens);
-  const apply = () => { ao.enabled = q > 1; bloom.enabled = q > 0; lens.uniforms.amt.value = q > 0 ? .28 : 0; };
-  return { render: () => c.render(), size: (W, H, pr) => { w = W; h = H; c.setPixelRatio(pr); c.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); ao.uniforms.px.value.set(1 / (w * pr), 1 / (h * pr)); lens.uniforms.px.value.set(1.5 / (w * pr) * Math.max(1, pr), 1.5 / (h * pr) * Math.max(1, pr)); }, set quality(v) { q = v; apply(); }, set night(v) { lens.uniforms.night.value = v; }, set focus(v) { lens.uniforms.foc.value = v; } };
+  const apply = () => { ao.enabled = q > 1; bloom.enabled = q > 0; lens.uniforms.amt.value = q > 1 ? .28 : 0; };
+  return { render: () => c.render(), size: (W, H, pr) => { w = W; h = H; c.setPixelRatio(pr); c.setSize(w, h); { const k = q > 1 ? 2 : 4; bloom.setSize(w * pr / k, h * pr / k); } ao.uniforms.px.value.set(1 / (w * pr), 1 / (h * pr)); lens.uniforms.px.value.set(1.5 / (w * pr) * Math.max(1, pr), 1.5 / (h * pr) * Math.max(1, pr)); }, set quality(v) { q = v; apply(); }, set night(v) { lens.uniforms.night.value = v; }, set focus(v) { lens.uniforms.foc.value = v; } };
 }
