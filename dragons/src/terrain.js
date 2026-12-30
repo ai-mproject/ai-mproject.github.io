@@ -21,12 +21,13 @@ export function height(x, z) {
 export const region = (x, z, k) => 1 - smoothstep(Math.hypot(x - Math.sin(ANG[k]) * KR, z - Math.cos(ANG[k]) * KR) + (fbm(x * .35, z * .35) - .5) * 3, 7.5, 12.5);
 
 // ---------- ערפל גובה: נצמד לים ולעמקים וזז לאט. fogNear נושא את הזמן ו-fogFar את הצפיפות ----------
+// הרעש אפוי לטקסטורה אחת: דגימה אחת במקום ארבעה חישובים לכל פיקסל
+{ const n = 256, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) d[i * 4] = Math.floor(hash(i % n, Math.floor(i / n)) * 256); const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.fogNear) T.ShaderLib[k].uniforms.noiT = { value: t }; }
 T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFw;\n#endif';
 T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n{ vec4 fw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nfw = instanceMatrix * fw;\n#endif\n#ifdef USE_BATCHING\nfw = batchingMatrix * fw;\n#endif\nvFw = (modelMatrix * fw).xyz; }\n#endif';
 T.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
 uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; varying vec3 vFw;
-float fh(vec2 p){ vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float fn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(fh(i), fh(i+vec2(1,0)), f.x), mix(fh(i+vec2(0,1)), fh(i+vec2(1,1)), f.x), f.y); }
+uniform sampler2D noiT; float fn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return texture2D(noiT, (i + f + .5) / 256.).r; }
 float reg(vec2 p, vec2 c){ float d = distance(p, c); if (d < 6.) return 1.; if (d > 14.) return 0.; return 1. - smoothstep(7.5, 12.5, d + (fn2(p*.35)-.5)*3.); }
 #endif`;
 T.ShaderChunk.fog_fragment = `#ifdef USE_FOG
