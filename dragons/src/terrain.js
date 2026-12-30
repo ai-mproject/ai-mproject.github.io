@@ -25,9 +25,9 @@ T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFw;\n#endif';
 T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n{ vec4 fw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nfw = instanceMatrix * fw;\n#endif\n#ifdef USE_BATCHING\nfw = batchingMatrix * fw;\n#endif\nvFw = (modelMatrix * fw).xyz; }\n#endif';
 T.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
 uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; varying vec3 vFw;
-float fh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float fh(vec2 p){ vec3 q = fract(p.xyx * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float fn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(fh(i), fh(i+vec2(1,0)), f.x), mix(fh(i+vec2(0,1)), fh(i+vec2(1,1)), f.x), f.y); }
-float reg(vec2 p, vec2 c){ return 1. - smoothstep(7.5, 12.5, distance(p, c) + (fn2(p*.35)-.5)*3.); }
+float reg(vec2 p, vec2 c){ float d = distance(p, c); if (d < 6.) return 1.; if (d > 14.) return 0.; return 1. - smoothstep(7.5, 12.5, d + (fn2(p*.35)-.5)*3.); }
 #endif`;
 T.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 { float n = fn2(vFw.xz*.1 + fogNear*vec2(.05,.03))*.62 + fn2(vFw.xz*.29 - fogNear*vec2(.03,-.045))*.38;
@@ -51,7 +51,7 @@ function arrayTex(suffix, srgb, onDone) { // שש תמונות למרקם אחד
 const slope = (x, z) => { const e = .18, h = height(x, z); return Math.hypot(height(x + e, z) - h, height(x, z + e) - h) / e; };
 export function road(x, z) { let r = 0; for (let k = 0; k < 4; k++) { const an = ANG[k], u = x * Math.sin(an) + z * Math.cos(an), w = Math.abs(x * Math.cos(an) - z * Math.sin(an)); if (u > 2 && u < 9.6) r = Math.max(r, 1 - smoothstep(w, .6, 1.15)); } return r; }
 export function terrain(sc, q) {
-  const n = q > 1 ? 400 : q ? 230 : 180, W = 58, g = new T.PlaneGeometry(W, W, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i))); g.computeVertexNormals();
+  const n = q > 1 ? 300 : q ? 230 : 180, W = 58, g = new T.PlaneGeometry(W, W, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i))); g.computeVertexNormals();
   const nn = g.attributes.normal, w1 = new Float32Array(p.count * 3), w2 = new Float32Array(p.count * 3), sh = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = p.getY(i), up = nn.getY(i), f = fbm(x * .9, z * .9), d = Math.hypot(x, z); let rock = smoothstep(.9 - up + (f - .5) * .12, 0, .13) + smoothstep(h + f, 2.4, 3.6), sand = smoothstep(.42 - h + (f - .5) * .3, 0, .22), snow = smoothstep(h + (f - .5) * 1.6, 3.5, 4.5) * smoothstep(up, .42, .72), cob = 0, dirt = smoothstep(f, .6, .74) * .75; const rd = road(x, z);
     for (let k = 0; k < 4; k++) { const c = kpos(k), kd = Math.hypot(x - c.x, z - c.z); const a = 1 - smoothstep(kd + f * .5, 4.9, 5.5); dirt = Math.max(dirt, a * .8); cob = Math.max(cob, a * smoothstep(f, .42, .56) * .9); } cob = Math.max(cob, rd * .85, 1 - smoothstep(d, 4, 4.7)); dirt = Math.max(dirt, rd * .5);
